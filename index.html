@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Interaktive Titration: HCl + NaOH</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* --- CSS für iPad-Optimierung und modernes Design --- */
+        :root {
+            --primary-color: #007AFF; /* iOS Blau */
+            --success-color: #34C759; /* iOS Grün */
+            --danger-color: #FF3B30; /* iOS Rot */
+            --bg-color: #F2F2F7; /* iOS Heller Hintergrund */
+            --card-bg: #FFFFFF;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        h1, h2 {
+            text-align: center;
+            color: #1c1c1e;
+        }
+
+        .container {
+            max-width: 960px;
+            margin: 0 auto;
+            padding-bottom: 50px; /* Platz für Scrolling auf iPad */
+        }
+
+        /* Karten-Design */
+        .card {
+            background: var(--card-bg);
+            border-radius: 16px;
+            padding: 25px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        }
+
+        /* --- Layout für Simulation --- */
+        .sim-layout {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 30px;
+        }
+
+        @media (min-width: 768px) {
+            .sim-layout {
+                flex-direction: row;
+                align-items: flex-start;
+            }
+        }
+
+        .sim-image-container {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #f0f0f0;
+            border-radius: 12px;
+            padding: 20px;
+            min-height: 400px;
+        }
+
+        .sim-image {
+            max-height: 400px;
+            width: auto;
+            transition: opacity 0.3s ease-in-out;
+        }
+
+        .sim-controls {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            width: 100%;
+        }
+
+        /* --- UI Elemente --- */
+        .data-display {
+            font-size: 1.2rem;
+            font-weight: bold;
+            text-align: center;
+            padding: 15px;
+            background-color: #f9f9f9;
+            border-radius: 10px;
+            border: 2px solid #e0e0e0;
+        }
+
+        .ph-value { color: var(--primary-color); font-size: 1.5rem; }
+
+        input[type=range] { width: 100%; height: 30px; }
+
+        button.ios-btn {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 15px 20px;
+            border-radius: 12px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            width: 100%;
+            transition: background-color 0.2s;
+        }
+        button.ios-btn:active { background-color: #0062cc; }
+
+        button.secondary-btn {
+            background-color: #34C759; /* Grün für Lösung */
+            color: #fff;
+            display: none; /* WICHTIG: Standardmäßig unsichtbar */
+            margin-top: 10px;
+        }
+
+        button.reset-btn {
+            background-color: #e5e5ea;
+            color: #000;
+        }
+
+        /* --- Tabelle --- */
+        .table-wrapper {
+            max-height: 300px;
+            overflow-y: auto;
+            margin-top: 20px;
+            border-radius: 10px;
+            border: 1px solid #e5e5ea;
+        }
+        table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+        th, td { padding: 12px; text-align: center; border-bottom: 1px solid #e5e5ea; }
+        th { background-color: #f2f2f7; position: sticky; top: 0; }
+
+        /* --- Aufgabenbereich --- */
+        .task-item {
+            margin-bottom: 35px;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 25px;
+        }
+
+        .task-input-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+            align-items: center;
+        }
+
+        input[type="text"], input[type="number"] {
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            font-size: 1rem;
+            flex-grow: 1;
+            -webkit-appearance: none;
+        }
+
+        /* NEU: Textarea für Freitext-Aufgaben */
+        textarea.task-textarea {
+            width: 100%;
+            min-height: 100px;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 12px;
+            font-size: 1rem;
+            font-family: inherit;
+            margin-top: 10px;
+            resize: vertical; /* Erlaubt Höhenverstellung */
+            -webkit-appearance: none;
+            box-sizing: border-box; /* Verhindert Layout-Bruch */
+        }
+        
+        textarea.task-textarea:focus {
+            border-color: var(--primary-color);
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(0,122,255,0.2);
+        }
+
+        .feedback { margin-top: 10px; font-weight: 600; display: none; }
+        .feedback.correct { color: var(--success-color); display: block; }
+        .feedback.wrong { color: var(--danger-color); display: block; }
+        
+        .hidden-solution { 
+            display: none; 
+            margin-top: 15px; 
+            padding: 15px; 
+            background: #eefcf1; /* Helles Grün */
+            border: 1px solid #34C759;
+            border-radius: 8px;
+            color: #1c1c1e;
+        }
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Digitale Titration: HCl mit NaOH</h1>
+    <p style="text-align: center; font-size: 1.1rem;">Grundkurs Chemie - Jahrgang 12</p>
+
+    <div class="card">
+        <h2>1. Durchführung der Titration</h2>
+        <p>Wir titrieren 100 ml Salzsäure (c = 0,1 mol/L) mit Natronlauge (c = 1,0 mol/L).</p>
+        
+        <div class="sim-layout">
+            <div class="sim-image-container">
+                <img id="titrationImage" src="static/titration1.png" alt="Titrationsapparatur" class="sim-image">
+            </div>
+
+            <div class="sim-controls">
+                <div class="data-display">
+                    Zugabe V(NaOH): <span id="volDisplay">0.00</span> ml<br>
+                    Aktueller pH-Wert: <span id="phDisplay" class="ph-value">1.00</span>
+                </div>
+
+                <label for="volSlider">NaOH zugeben (Feinjustierung):</label>
+                <input type="range" id="volSlider" min="0" max="15" step="0.1" value="0">
+
+                <button id="recordBtn" class="ios-btn">Messwert aufnehmen & Plotten</button>
+                <button id="resetBtn" class="ios-btn reset-btn">Zurücksetzen</button>
+
+                 <div class="table-wrapper">
+                    <table id="dataTable">
+                        <thead>
+                            <tr>
+                                <th>V(NaOH) in ml</th>
+                                <th>pH-Wert</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <div class="card">
+        <h2>2. Grafische Auswertung</h2>
+        <p>Der Graph wird durch die Messwertaufnahme oben automatisch erstellt.</p>
+        <canvas id="titrationChart" width="400" height="250"></canvas>
+    </div>
+
+
+    <div class="card">
+        <h2>3. Aufgaben zur Auswertung</h2>
+
+        <div class="task-item">
+            <h3>b) Reaktionsgleichung</h3>
+            <p>Formulieren Sie die Reaktionsgleichung für die Reaktion, die stattfindet, wenn NaOH zur Salzsäure getropft wird.</p>
+            
+            <textarea id="input-b" class="task-textarea" placeholder="Tippen Sie hier Ihre Reaktionsgleichung ein... (z.B. HCl + ...)"></textarea>
+            
+            <button id="btn-sol-b" class="ios-btn secondary-btn" onclick="toggleSolution('sol-b')">Meine Lösung prüfen (Musterlösung)</button>
+            
+            <div id="sol-b" class="hidden-solution">
+                <p><strong>Stoffgleichung:</strong> HCl + NaOH → NaCl + H₂O</p>
+                <p><strong>Ionengleichung:</strong> H₃O⁺ + OH⁻ → 2 H₂O</p>
+            </div>
+        </div>
+
+        <div class="task-item">
+            <h3>c) pH-Wert vor Beginn</h3>
+            <p>Ermitteln Sie rechnerisch den pH-Wert vor Beginn der Titration (V(NaOH)=0).</p>
+            <div class="task-input-group">
+                <input type="number" id="input-c" placeholder="Ergebnis">
+                <button class="ios-btn" style="width: auto;" onclick="checkTask('c', 1.00, 0.05)">Prüfen</button>
+            </div>
+            <div id="feedback-c" class="feedback"></div>
+        </div>
+
+        <div class="task-item">
+            <h3>d) Zustand am Äquivalenzpunkt</h3>
+            <p>Welche Lösung liegt vor, nachdem exakt 10ml Natronlauge zugetropft wurden? Was bedeutet das für die Ionenkonzentrationen?</p>
+            
+            <textarea id="input-d" class="task-textarea" placeholder="Beschreiben Sie hier den Zustand der Lösung und das Verhältnis der Ionen..."></textarea>
+            
+            <button id="btn-sol-d" class="ios-btn secondary-btn" onclick="toggleSolution('sol-d')">Meine Lösung prüfen (Musterlösung)</button>
+            
+            <div id="sol-d" class="hidden-solution">
+                <p>Bei V(NaOH) = 10ml ist der <strong>Äquivalenzpunkt</strong> erreicht.</p>
+                <p>Es liegt eine neutrale Kochsalzlösung (NaCl) vor (pH = 7).</p>
+                <p>An diesem Punkt sind die Stoffmengen von Oxonium- und Hydroxidionen gleich groß:<br>
+                n(H₃O⁺) = n(OH⁻).</p>
+            </div>
+        </div>
+
+        <div class="task-item">
+            <h3>e) Rechnerische Ermittlung</h3>
+            <p>Berechnen Sie die pH-Werte für die Volumina V=1ml und V=12ml.</p>
+            
+            <p>i) V(NaOH) = 1 ml:</p>
+            <div class="task-input-group">
+                <input type="number" id="input-e1" placeholder="pH bei 1ml">
+                <button class="ios-btn" style="width: auto;" onclick="checkTask('e1', 1.05, 0.05)">Prüfen</button>
+            </div>
+            <div id="feedback-e1" class="feedback"></div>
+
+            <p style="margin-top: 20px;">ii) V(NaOH) = 12 ml:</p>
+             <div class="task-input-group">
+                <input type="number" id="input-e2" placeholder="pH bei 12ml">
+                <button class="ios-btn" style="width: auto;" onclick="checkTask('e2', 12.25, 0.05)">Prüfen</button>
+            </div>
+            <div id="feedback-e2" class="feedback"></div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    // --- KONFIGURATION & SIMULATIONSLOGIK ---
+    const config = {
+        c_acid: 0.1, v_acid: 100, c_base: 1.0
+    };
+    const v_eq = (config.c_acid * config.v_acid) / config.c_base;
+
+    let currentVol = 0;
+    let currentPH = 1.0;
+    let recordedData = []; 
+    let titrationChart;    
+
+    // Elemente
+    const slider = document.getElementById('volSlider');
+    const volDisplay = document.getElementById('volDisplay');
+    const phDisplay = document.getElementById('phDisplay');
+    const titrationImage = document.getElementById('titrationImage');
+    const dataTableBody = document.querySelector('#dataTable tbody');
+
+    // pH Berechnung
+    function calculatePH(Vb_added) {
+        let Va_L = config.v_acid / 1000;
+        let Vb_L = Vb_added / 1000;
+        let V_total_L = Va_L + Vb_L;
+        let n_acid_start = config.c_acid * Va_L;
+        let n_base_added = config.c_base * Vb_L;
+
+        if (Vb_added < v_eq) {
+            let n_H_remaining = n_acid_start - n_base_added;
+            let c_H = n_H_remaining / V_total_L;
+            return -Math.log10(c_H);
+        } else if (Math.abs(Vb_added - v_eq) < 0.001) {
+            return 7.00;
+        } else {
+            let n_OH_excess = n_base_added - n_acid_start;
+            let c_OH = n_OH_excess / V_total_L;
+            return 14.0 - (-Math.log10(c_OH));
+        }
+    }
+
+    // UI Update
+    function updateSimulationUI() {
+        currentVol = parseFloat(slider.value);
+        currentPH = calculatePH(currentVol);
+        volDisplay.textContent = currentVol.toFixed(2);
+        phDisplay.textContent = currentPH.toFixed(2);
+
+        if (currentPH < 6) {
+            titrationImage.src = "static/titration1.png"; 
+        } else if (currentPH >= 6 && currentPH <= 8) {
+            titrationImage.src = "static/titration2.png"; 
+        } else {
+            titrationImage.src = "static/titration3.png"; 
+        }
+    }
+
+    function recordDatapoint() {
+        const volFixed = currentVol.toFixed(2);
+        const phFixed = currentPH.toFixed(2);
+        const newRow = dataTableBody.insertRow();
+        newRow.insertCell(0).textContent = volFixed.replace('.', ',');
+        newRow.insertCell(1).textContent = phFixed.replace('.', ',');
+        document.querySelector('.table-wrapper').scrollTop = document.querySelector('.table-wrapper').scrollHeight;
+
+        recordedData.push({x: currentVol, y: parseFloat(phFixed)});
+        titrationChart.update();
+    }
+
+    function resetSimulation() {
+        slider.value = 0;
+        updateSimulationUI();
+        dataTableBody.innerHTML = "";
+        recordedData = [];
+        titrationChart.data.datasets[0].data = recordedData;
+        titrationChart.update();
+        document.querySelectorAll('.feedback').forEach(el => { el.className = 'feedback'; el.textContent = ''; });
+        document.querySelectorAll('input, textarea').forEach(el => el.value = '');
+        document.querySelectorAll('.hidden-solution').forEach(el => el.style.display = 'none');
+        document.querySelectorAll('.secondary-btn').forEach(el => el.style.display = 'none'); // Buttons wieder verstecken
+    }
+
+    // Chart Init
+    function initChart() {
+        const ctx = document.getElementById('titrationChart').getContext('2d');
+        titrationChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                datasets: [{
+                    label: 'pH-Wert',
+                    data: recordedData,
+                    borderColor: '#007AFF',
+                    backgroundColor: 'rgba(0, 122, 255, 0.1)',
+                    borderWidth: 3,
+                    pointRadius: 5,
+                    fill: true,
+                    tension: 0.2
+                }]
+            },
+            options: {
+                responsive: true,
+                aspectRatio: 1.5,
+                scales: {
+                    x: { type: 'linear', position: 'bottom', min: 0, max: 16, title: {display: true, text: 'V(NaOH) in ml'} },
+                    y: { min: 0, max: 14, title: {display: true, text: 'pH-Wert'} }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+    }
+
+    // --- AUFGABEN LOGIK ---
+
+    function toggleSolution(id) {
+        const el = document.getElementById(id);
+        el.style.display = el.style.display === 'block' ? 'none' : 'block';
+    }
+
+    function checkTask(taskId, correctAnswer, tolerance) {
+        const inputEl = document.getElementById('input-' + taskId);
+        const feedbackEl = document.getElementById('feedback-' + taskId);
+        let userAnswer = parseFloat(inputEl.value.replace(',', '.'));
+        if (isNaN(userAnswer)) {
+             feedbackEl.textContent = "Bitte Zahl eingeben."; feedbackEl.className = "feedback wrong"; return;
+        }
+        if (Math.abs(userAnswer - correctAnswer) <= tolerance) {
+            feedbackEl.textContent = `Richtig!`; feedbackEl.className = "feedback correct";
+        } else {
+             feedbackEl.textContent = `Falsch.`; feedbackEl.className = "feedback wrong";
+        }
+    }
+
+    // NEU: Logik für Textfelder (Button erst anzeigen wenn getippt wurde)
+    function enableSolutionAfterTyping(inputId, buttonId) {
+        const inputField = document.getElementById(inputId);
+        const btn = document.getElementById(buttonId);
+        
+        inputField.addEventListener('input', function() {
+            if (this.value.trim().length > 0) {
+                btn.style.display = 'block'; // Button anzeigen
+            } else {
+                btn.style.display = 'none';  // Button verstecken wenn leer
+            }
+        });
+    }
+
+    // --- START ---
+    slider.addEventListener('input', updateSimulationUI);
+    document.getElementById('recordBtn').addEventListener('click', recordDatapoint);
+    document.getElementById('resetBtn').addEventListener('click', resetSimulation);
+
+    // Freitext-Aufgaben initialisieren
+    enableSolutionAfterTyping('input-b', 'btn-sol-b');
+    enableSolutionAfterTyping('input-d', 'btn-sol-d');
+
+    updateSimulationUI();
+    initChart();
+    recordDatapoint(); 
+</script>
+
+</body>
+</html>
